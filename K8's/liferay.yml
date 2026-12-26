@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: liferay-pvc
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: liferay
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: liferay
+  template:
+    metadata:
+      labels:
+        app: liferay
+    spec:
+      # Stops Kubernetes adding LIFERAY_* service variables,
+      # which the image could read as configuration
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16
+          command: [sh, -c, "until pg_isready -h postgres -U liferay; do sleep 3; done"]
+      containers:
+        - name: liferay
+          image: liferay/portal:7.4.3.132-ga132
+          ports:
+            - containerPort: 8080
+          env:
+            - name: LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: password
+            - name: LIFERAY_JVM_OPTS
+              value: "-Xms2g -Xmx3g"
+          volumeMounts:
+            - name: config
+              mountPath: /mnt/liferay/files/portal-ext.properties
+              subPath: portal-ext.properties
+            - name: documents
+              mountPath: /opt/liferay/data/document_library
+          startupProbe:
+            httpGet:
+              path: /c/portal/layout
+              port: 8080
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /c/portal/layout
+              port: 8080
+            periodSeconds: 15
+            timeoutSeconds: 10
+          resources:
+            requests:
+              memory: 3Gi
+              cpu: "1"
+            limits:
+              memory: 5Gi
+      volumes:
+        - name: config
+          configMap:
+            name: liferay-config
+        - name: documents
+          persistentVolumeClaim:
+            claimName: liferay-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: liferay
+spec:
+  type: NodePort
+  selector:
+    app: liferay
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30080

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: liferay-config
+data:
+  portal-ext.properties: |
+    jdbc.default.driverClassName=org.postgresql.Driver
+    jdbc.default.url=jdbc:postgresql://postgres:5432/lportal
+    jdbc.default.username=liferay
+    setup.wizard.enabled=false
+    terms.of.use.required=false
+    users.reminder.queries.enabled=false
